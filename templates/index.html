@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TranscribeFlow</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #36b9cc, #4e73df);
+        }
+
+        .card {
+            position: relative;
+            background: white;
+            padding: 40px;
+            width: 750px;
+            border-radius: 15px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.2);
+            text-align: center;
+        }
+
+        h2 {
+            color: #4e73df;
+        }
+
+        .logout {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #e74a3b;
+            width: auto;
+            padding: 8px 14px;
+            font-size: 13px;
+        }
+
+        .logout:hover {
+            background: #c0392b;
+        }
+
+        input[type="file"] {
+            margin: 15px 0;
+            width: 100%;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+            border: none;
+            border-radius: 8px;
+            background: #36b9cc;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #2c9faf;
+        }
+
+        .box {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fc;
+            border-radius: 8px;
+            text-align: left;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .title {
+            font-weight: bold;
+            color: #4e73df;
+        }
+
+        hr {
+            margin: 20px 0;
+        }
+
+        .recording {
+            color: red;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+
+    <form action="/logout" method="get">
+        <button type="submit" class="logout">Logout</button>
+    </form>
+
+    <h2>🎙️ TranscribeFlow</h2>
+
+    <!-- Upload -->
+    <form action="/upload" method="post" enctype="multipart/form-data">
+        <input type="file" name="audio" accept=".mp3,.wav,.mp4" required>
+        <button type="submit">Upload & Transcribe</button>
+    </form>
+
+    <hr>
+
+    <!-- Live Recording -->
+    <button onclick="startRecording()">🎤 Start Recording</button>
+    <button onclick="stopRecording()">⏹ Stop & Transcribe</button>
+    <div id="recordStatus" class="recording"></div>
+
+    {% if transcription %}
+        <div class="box">
+            <div class="title">📝 Transcription:</div>
+            <p>{{ transcription }}</p>
+        </div>
+
+        <form action="/summarize" method="post">
+            <input type="hidden" name="transcript" value="{{ transcription }}">
+            <button type="submit">🧠 Summarize</button>
+        </form>
+    {% endif %}
+
+    {% if summary %}
+        <div class="box">
+            <div class="title">📄 Summary:</div>
+            <p>{{ summary }}</p>
+        </div>
+
+        <form action="/download-report" method="post">
+            <input type="hidden" name="transcript" value="{{ transcription }}">
+            <input type="hidden" name="summary" value="{{ summary }}">
+            <button type="submit">⬇ Download Full Report</button>
+        </form>
+    {% endif %}
+
+</div>
+
+<script>
+let mediaRecorder;
+let audioChunks = [];
+
+async function startRecording() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.start();
+    audioChunks = [];
+    document.getElementById("recordStatus").innerText = "🔴 Recording...";
+}
+
+function stopRecording() {
+    mediaRecorder.stop();
+    document.getElementById("recordStatus").innerText = "Processing...";
+
+    mediaRecorder.ondataavailable = event => {
+        audioChunks.push(event.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+
+        const formData = new FormData();
+        formData.append("audio_data", audioBlob, "recorded.wav");
+
+        fetch("/record", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => response.text())
+        .then(html => {
+            document.open();
+            document.write(html);
+            document.close();
+        });
+    };
+}
+</script>
+
+</body>
+</html>
